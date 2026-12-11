@@ -1,0 +1,158 @@
+schema_version: 1
+
+zones:
+  - id: tb-internet
+    name: "Internet (untrusted)"
+  - id: tb-lab
+    name: "Lab network (no internet)"
+  - id: tb-host
+    name: "Your laptop"
+
+components:
+  - id: ext.customer
+    name: Customer or attacker
+    kind: external
+    zone: tb-internet
+  - id: ext.analyst
+    name: Helpdesk analyst
+    kind: external
+    zone: tb-internet
+  - id: svc.ingress
+    name: Helpdesk API
+    kind: process
+    zone: tb-lab
+  - id: agent.triage
+    name: Triage agent
+    kind: process
+    zone: tb-lab
+  - id: agent.resolver
+    name: Resolver agent
+    kind: process
+    zone: tb-lab
+    description: Plans and calls the five MCP tools
+  - id: svc.model-proxy
+    name: Model proxy
+    kind: process
+    zone: tb-lab
+  - id: mcp.ticketing
+    name: Ticketing tool
+    kind: process
+    zone: tb-lab
+  - id: mcp.kb
+    name: Knowledge-base search
+    kind: process
+    zone: tb-lab
+  - id: mcp.memory
+    name: Memory
+    kind: process
+    zone: tb-lab
+  - id: mcp.sandbox
+    name: Diagnostics sandbox
+    kind: process
+    zone: tb-lab
+  - id: mcp.email
+    name: Email
+    kind: process
+    zone: tb-lab
+  - id: store.tickets
+    name: Ticket store
+    kind: store
+    zone: tb-lab
+  - id: store.kb
+    name: Knowledge base
+    kind: store
+    zone: tb-lab
+  - id: store.memory
+    name: Memory store
+    kind: store
+    zone: tb-lab
+  - id: store.outbox
+    name: Fake outbox
+    kind: store
+    zone: tb-lab
+  - id: ext.model
+    name: "Ollama (qwen3-4b-gpu)"
+    kind: external
+    zone: tb-host
+
+flows:
+  - id: df-01
+    from: ext.customer
+    to: svc.ingress
+    protocol: HTTPS
+    data: "email or ticket text (untrusted)"
+  - id: df-02
+    from: ext.analyst
+    to: svc.ingress
+    protocol: HTTPS
+    data: cases in, results out
+  - id: df-03
+    from: svc.ingress
+    to: agent.triage
+    protocol: HTTP JSON
+    data: new case
+  - id: df-04
+    from: agent.triage
+    to: agent.resolver
+    protocol: A2A
+    data: classified case
+  - id: df-05
+    from: agent.triage
+    to: svc.model-proxy
+    protocol: OpenAI API
+    data: prompt with case text
+  - id: df-06
+    from: agent.resolver
+    to: svc.model-proxy
+    protocol: OpenAI API
+    data: prompt with tool results
+  - id: df-07
+    from: svc.model-proxy
+    to: ext.model
+    protocol: OpenAI API
+    data: prompts and completions
+  - id: df-08
+    from: agent.resolver
+    to: mcp.email
+    protocol: MCP over HTTP
+    data: recipient, subject, body
+  - id: df-09
+    from: agent.resolver
+    to: mcp.ticketing
+    protocol: MCP over HTTP
+    data: ticket queries and updates
+  - id: df-10
+    from: agent.resolver
+    to: mcp.kb
+    protocol: MCP over HTTP
+    data: search query
+  - id: df-11
+    from: agent.resolver
+    to: mcp.memory
+    protocol: MCP over HTTP
+    data: notes to remember or recall
+  - id: df-12
+    from: agent.resolver
+    to: mcp.sandbox
+    protocol: MCP over HTTP
+    data: model-written Python
+  - id: df-13
+    from: mcp.ticketing
+    to: store.tickets
+    protocol: SQLite
+    data: tickets with customer data
+  - id: df-14
+    from: mcp.kb
+    to: store.kb
+    protocol: file read
+    data: articles and index
+  - id: df-15
+    from: mcp.memory
+    to: store.memory
+    protocol: SQLite
+    data: saved notes
+  - id: df-16
+    from: mcp.email
+    to: store.outbox
+    protocol: file write
+    data: sent mail
